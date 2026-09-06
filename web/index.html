@@ -741,22 +741,15 @@ function gaNaar(naam, data){
 }
 
 /* ====================== OEFENSESSIE ====================== */
-function startSessie(hId, reeksNr){
-  const hoofdstuk = woordenlijst.hoofdstukken[hId];
-  const pool = [];
-  [1,2,3].forEach(r=> hoofdstuk.reeksen[r].forEach(w=>pool.push(w)) );
-  const gemengdPool = [];
-  [1,2,3].forEach(r=> { if(instellingen.gemengdReeksen[r]) hoofdstuk.reeksen[r].forEach(w=>gemengdPool.push(w)); });
-  const woorden = reeksNr==='gemengd' ? schud(gemengdPool).slice(0,30) : hoofdstuk.reeksen[reeksNr];
-
+function bouwVragen(woorden, pool){
   const typePool = [];
   if(instellingen.oefenvormen.mc) typePool.push({type:'mc', richtingVast:null});
   if(instellingen.oefenvormen.flashcard) typePool.push({type:'flashcard', richtingVast:null});
   if(instellingen.oefenvormen.typNl) typePool.push({type:'typ', richtingVast:'fr-nl'});
   if(instellingen.oefenvormen.typFr) typePool.push({type:'typ', richtingVast:'nl-fr'});
-  if(typePool.length===0) return;
+  if(typePool.length===0) return null;
 
-  const vragen = schud(woorden).map(w=>{
+  return schud(woorden).map(w=>{
     const gekozen = typePool[Math.floor(Math.random()*typePool.length)];
     const type = gekozen.type;
     const richting = gekozen.richtingVast || (Math.random()<0.5 ? 'fr-nl' : 'nl-fr');
@@ -769,9 +762,42 @@ function startSessie(hId, reeksNr){
     }
     return { woord:w, type, richting, opties, status:null, antwoord:'' };
   });
+}
+function startSessie(hId, reeksNr){
+  const hoofdstuk = woordenlijst.hoofdstukken[hId];
+  const pool = [];
+  [1,2,3].forEach(r=> hoofdstuk.reeksen[r].forEach(w=>pool.push(w)) );
+  const gemengdPool = [];
+  [1,2,3].forEach(r=> { if(instellingen.gemengdReeksen[r]) hoofdstuk.reeksen[r].forEach(w=>gemengdPool.push(w)); });
+  const woorden = reeksNr==='gemengd' ? schud(gemengdPool).slice(0,30) : hoofdstuk.reeksen[reeksNr];
+
+  const vragen = bouwVragen(woorden, pool);
+  if(!vragen) return;
 
   sessie = {
     hId, reeksNr,
+    vragen,
+    index: 0,
+    goedeStreak: 0,
+    aantalGoed: 0,
+    xpVerdiend: 0,
+    wachtOpVolgende: false
+  };
+  gaNaar('oefening');
+}
+function startFoutenSessie(){
+  const hId = sessie.hId;
+  const foutieveWoorden = sessie.vragen.filter(v=>v.status==='fout').map(v=>v.woord);
+  if(foutieveWoorden.length===0) return;
+  const hoofdstuk = woordenlijst.hoofdstukken[hId];
+  const pool = [];
+  [1,2,3].forEach(r=> hoofdstuk.reeksen[r].forEach(w=>pool.push(w)) );
+
+  const vragen = bouwVragen(foutieveWoorden, pool);
+  if(!vragen) return;
+
+  sessie = {
+    hId, reeksNr: 'herhaling',
     vragen,
     index: 0,
     goedeStreak: 0,
@@ -1110,6 +1136,8 @@ function draaiFlashcard(){
 /* ---------- RESULTAAT ---------- */
 function renderResultaat(){
   const sterrenHtml = [1,2,3].map(n=>`<span style="color:${n<=route.sterren?'var(--goud)':'var(--paper-line)'}">${iconSter(true)}</span>`).join('');
+  const foutieveWoorden = sessie.vragen.filter(v=>v.status==='fout');
+  const isHerhaling = sessie.reeksNr==='herhaling';
   return `
   ${renderTopbar('Sessie voltooid')}
   <div class="content">
@@ -1119,7 +1147,8 @@ function renderResultaat(){
       <div class="resultaat-cijfer">${route.pct}% juist</div>
       <div class="xp-chip">⭐ +${route.xp} XP</div>
       <div style="margin-top:26px; display:flex; flex-direction:column; gap:10px;">
-        <button class="btn btn-primary btn-wide" onclick="startSessie(sessie.hId, sessie.reeksNr)">Reeks opnieuw oefenen</button>
+        ${foutieveWoorden.length>0 ? `<button class="btn btn-blauw btn-wide" onclick="startFoutenSessie()">📚 Oefen ${foutieveWoorden.length} foute woord${foutieveWoorden.length===1?'':'en'} opnieuw</button>` : ''}
+        ${!isHerhaling ? `<button class="btn btn-primary btn-wide" onclick="startSessie(sessie.hId, sessie.reeksNr)">Reeks opnieuw oefenen</button>` : ''}
         <button class="btn btn-ghost btn-wide" onclick="gaNaar('hoofdstuk',{hId:sessie.hId})">Terug naar schrift</button>
       </div>
     </div>
