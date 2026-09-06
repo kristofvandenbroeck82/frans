@@ -72,6 +72,8 @@ Alles — HTML, CSS, JS — zit in dit ene bestand. Geen modules, geen framework
 
 **Routing**: `gaNaar(naam, data)` zet `route = {naam, ...data}` en roept `render()` aan. `render()` (helemaal onderaan) is een simpele `if/else`-keten op `route.naam` die de juiste `renderX()`-functie aanroept en het resultaat in `#app` zet. Schermen: `welkom`, `home`, `gebruiker`, `hoofdstuk`, `upload`, `oefening`, `resultaat` → resp. `renderWelkom()`, `renderHome()`, `renderGebruiker()`, `renderHoofdstuk()`, `renderUpload()`, `renderOefening()`, `renderResultaat()`. Als `stickerPopupHuidige` gezet is, wordt bovenop de huidige route ook `renderStickerPopup()` getoond (een fixed overlay, geen aparte route).
 
+**Gebruikersregel**: `renderGebruikersregel()` tekent een vaste regel (gebruikersnaam links, XP- en dagstreak-pil rechts) die op **elk** scherm verschijnt — zowel binnen `renderTopbar()` (gebruikt door `home`/`hoofdstuk`/`upload`/`gebruiker`/`resultaat`) als los toegevoegd in `renderOefening()`, dat zijn topbar niet via `renderTopbar()` opbouwt. Enkel de uitgebreide niveaubalk (`.lvl-bar-wrap`) blijft beperkt tot `home`. Enkel `renderWelkom()` toont deze regel niet (er is dan nog geen `gebruiker.naam`).
+
 **Functieoverzicht** (namen zijn stabiel, gebruik `grep`/zoeken in `index.html` in plaats van regelnummers — die verschuiven bij elke wijziging):
 
 | Categorie | Functies |
@@ -80,13 +82,13 @@ Alles — HTML, CSS, JS — zit in dit ene bestand. Geen modules, geen framework
 | Instellingen-toggles | `wisselOefenvorm`, `wisselGemengdReeks`, `wijzigGemengdAantal` |
 | Gebruiker | `startMetNaam` (eerste keer, welkomstscherm), `wijzigNaam` (nadien, gebruikerspagina) |
 | Helpers | `slug`, `schud` (Fisher-Yates shuffle), `normaliseer` (case/accent/leesteken/spatie-ongevoelig maken) |
-| Voortgang-lookups | `hoofdstukLijst`, `voortgangHoofdstuk`, `voortgangReeks`, `niveauInfo`, `vandaagStr`, `werkStreakBij` |
+| Voortgang-lookups | `hoofdstukLijst`, `voortgangHoofdstuk`, `voortgangReeks`, `xpVoorNiveau`, `niveauInfo`, `vandaagStr`, `werkStreakBij` |
 | CSV-import | `verwerkCsv` (kern: parsen + dedup + toevoegen), `downloadVoorbeeld`, `csvBestandGekozen` (manuele upload), `autoImporteerWoordenlijsten` (folder-import bij opstart) |
 | Stickers | `laadStickerCatalogus` (haalt `stickers/index.json` op), `renderStickerPopup`, `volgendeStickerPopup` |
 | Navigatie | `gaNaar` |
 | Sessie opbouwen/afhandelen | `bouwVragen`, `startSessie`, `startFoutenSessie`, `huidigeVraag`, `beantwoordMc`, `beantwoordTyp`, `flashcardOordeel`, `draaiFlashcard`, `verwerkAntwoord`, `volgendeVraag`, `eindeSessie` (kent ook nieuwe stickers toe bij niveaustijging) |
 | Icoontjes | `iconVlam`, `iconSter` |
-| Render (schermen) | `renderTopbar`, `renderWelkom`, `renderGebruiker`, `renderHome`, `renderHoofdstuk`, `renderUpload`, `renderOefening`, `renderResultaat`, `render` (dispatcher, helemaal onderaan) |
+| Render (schermen) | `renderTopbar`, `renderGebruikersregel` (naam+XP+streak, op elk scherm), `renderWelkom`, `renderGebruiker`, `renderHome`, `renderHoofdstuk`, `renderUpload`, `renderOefening`, `renderResultaat`, `render` (dispatcher, helemaal onderaan) |
 
 **Conventies om te bewaren bij verder werken aan deze app**:
 - Alle identifiers, UI-teksten en meldingen zijn **Nederlands** (bv. `bewaarX`, `renderX`, `wisselX`) — nieuwe code volgt dezelfde naamgeving en taal.
@@ -168,7 +170,7 @@ Vier sleutels:
 ## Gamification-logica (in `index.html`)
 
 - 10 XP per juist antwoord, +5 XP bonus bij elke 3 juiste antwoorden op rij (`sessie.goedeStreak`).
-- Niveau = `floor(xpTotaal / 100) + 1`.
+- Niveau: oplopende drempel via `xpVoorNiveau(n) = 50 * n * (n-1)` (driehoeksgetal-formule) — elk niveau vraagt 100 XP meer dan het vorige (niveau 1→2 = 100 XP, 2→3 = 200 XP, 3→4 = 300 XP, ... niveau 10 in totaal 4500 XP). `niveauInfo()` zoekt het huidige niveau op door `xpVoorNiveau()` te vergelijken met `voortgang.xpTotaal` en geeft ook `nodigVoorNiveau` (XP-afstand tot het volgende niveau) en `procent` (voor de niveaubalk) terug.
 - Dagstreak: vergelijkt `laatsteDatum` met vandaag/gisteren in `werkStreakBij()`.
 - Sterren per reeks: ≥90% = 3, ≥70% = 2, ≥50% = 1, anders 0 — hoogst behaalde score per reeks blijft staan.
 - `voortgangReeks(hId, reeksNr)` is reeks-sleutel-agnostisch: naast `1`/`2`/`3` gebruiken "Gemengde reeks" en "foute woorden herhalen" de pseudo-sleutels `'gemengd'` resp. `'herhaling'`, met hun eigen sterren/laatste-score, los van reeks 1/2/3. Ze tellen niet mee voor de "hoofdstuk compleet"-badge op het beginscherm (die telt enkel reeks 1+2+3 samen).
@@ -179,7 +181,7 @@ Elke keer het XP-niveau (`niveauInfo().niveau`) stijgt, wint de speler één wil
 
 Nieuw gewonnen stickers worden in een wachtrij gezet (`stickerPopupWachtrij`) en één voor één als overlay-popup getoond (`stickerPopupHuidige`, gerenderd door `renderStickerPopup()`) bovenop het scherm dat op dat moment actief is (typisch het resultaatscherm na een sessie). De volledige verzameling (gewonnen én nog-te-winnen, met slotje) is zichtbaar op de gebruikerspagina (`renderGebruiker()`, bereikbaar via het 👤-icoontje).
 
-Sticker-afbeeldingen staan als losse bestanden in `web/stickers/` (huidige set: 16 eenvoudige SVG-placeholders met een Frans/school-thema, bv. `eiffeltoren.svg`, `croissant.svg`). Een sticker toevoegen of vervangen vereist geen codewijziging: bestand in de map zetten en een `{id, bestand, naam}`-object toevoegen aan `stickers/index.json` (`id` moet uniek zijn en verandert niet meer zodra spelers hem al gewonnen kunnen hebben, anders klopt de check tegen `voortgang.stickers.toegekend` niet meer).
+Sticker-afbeeldingen staan als losse bestanden in `web/stickers/` (huidige set: 50 eenvoudige SVG-placeholders met een Frans/school-thema, bv. `eiffeltoren.svg`, `croissant.svg`). Een sticker toevoegen of vervangen vereist geen codewijziging: bestand in de map zetten en een `{id, bestand, naam}`-object toevoegen aan `stickers/index.json` (`id` moet uniek zijn en verandert niet meer zodra spelers hem al gewonnen kunnen hebben, anders klopt de check tegen `voortgang.stickers.toegekend` niet meer).
 
 ### Sessie opbouwen (`startSessie`, `startFoutenSessie`, `bouwVragen`)
 
@@ -208,4 +210,4 @@ Sticker-afbeeldingen staan als losse bestanden in `web/stickers/` (huidige set: 
 - Typen is tolerant voor hoofdletters, accenten, leestekens en spaties, maar niet voor echte tikfouten — een verkeerde of ontbrekende letter telt nog steeds als fout.
 - Automatische import (`woordenlijsten/index.json`) en de stickercatalogus (`stickers/index.json`) vereisen dat het bestand via http(s) geserveerd wordt; werkt niet bij lokaal openen via `file://`.
 - "Foute woorden herhalen" is een eenmalige, directe herhaling van de zonet afgelopen sessie — er wordt niets over meerdere sessies/dagen heen bijgehouden over welke woorden een gebruiker structureel moeilijk vindt (zie Roadmap: "moeilijke woorden"-modus).
-- De 16 stickers die nu in `stickers/` zitten zijn eenvoudige placeholder-SVG's, geen definitieve illustraties; ze kunnen zonder codewijziging vervangen worden (zie "Stickerbeloningsysteem"). Bij niveau 17+ zijn alle stickers uitgedeeld en levert een niveaustijging voorlopig geen nieuwe sticker meer op.
+- De 50 stickers die nu in `stickers/` zitten zijn eenvoudige placeholder-SVG's, geen definitieve illustraties; ze kunnen zonder codewijziging vervangen worden (zie "Stickerbeloningsysteem"). Vanaf niveau 51 zijn alle stickers uitgedeeld en levert een niveaustijging voorlopig geen nieuwe sticker meer op.

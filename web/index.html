@@ -99,10 +99,17 @@
   }
   .stats{
     display:flex;
+    align-items:center;
+    justify-content:space-between;
     gap:14px;
     margin-top:14px;
     position:relative;
     z-index:1;
+  }
+  .stat-naam{
+    font-family:'Baloo 2', sans-serif;
+    font-weight:700;
+    font-size:15px;
   }
   .stat-pill{
     background:rgba(255,255,255,0.12);
@@ -672,11 +679,18 @@ function voortgangReeks(hId, reeksNr){
   if(!h.reeksen[reeksNr]) h.reeksen[reeksNr] = { sterren:0, laatsteScore:0 };
   return h.reeksen[reeksNr];
 }
+function xpVoorNiveau(niveau){
+  return 50 * niveau * (niveau - 1);
+}
 function niveauInfo(){
   const xp = voortgang.xpTotaal;
-  const niveau = Math.floor(xp/100)+1;
-  const inNiveau = xp % 100;
-  return { niveau, inNiveau, procent: inNiveau };
+  let niveau = 1;
+  while(xp >= xpVoorNiveau(niveau+1)) niveau++;
+  const basis = xpVoorNiveau(niveau);
+  const volgende = xpVoorNiveau(niveau+1);
+  const inNiveau = xp - basis;
+  const nodigVoorNiveau = volgende - basis;
+  return { niveau, inNiveau, nodigVoorNiveau, procent: Math.round((inNiveau/nodigVoorNiveau)*100) };
 }
 function vandaagStr(){
   const d = new Date();
@@ -967,6 +981,17 @@ async function eindeSessie(){
 function iconVlam(){ return '🔥'; }
 function iconSter(gevuld){ return gevuld ? '★' : '☆'; }
 
+function renderGebruikersregel(){
+  return `
+  <div class="stats">
+    <div class="stat-naam">${gebruiker.naam || ''}</div>
+    <div style="display:flex; gap:10px;">
+      <div class="stat-pill">⭐ ${voortgang.xpTotaal} XP</div>
+      <div class="stat-pill">${iconVlam()} ${voortgang.streak.dagen} dag${voortgang.streak.dagen===1?'':'en'}</div>
+    </div>
+  </div>`;
+}
+
 function renderTopbar(titel, terugActie){
   const info = niveauInfo();
   return `
@@ -982,14 +1007,11 @@ function renderTopbar(titel, terugActie){
         <button class="icon-btn" onclick="gaNaar('upload')">⚙️</button>
       </div>` : ''}
     </div>
+    ${renderGebruikersregel()}
     ${route.naam==='home' ? `
-    <div class="stats">
-      <div class="stat-pill">⭐ ${voortgang.xpTotaal} XP</div>
-      <div class="stat-pill">${iconVlam()} ${voortgang.streak.dagen} dag${voortgang.streak.dagen===1?'':'en'}</div>
-    </div>
     <div class="lvl-bar-wrap">
       <div class="lvl-bar-track"><div class="lvl-bar-fill" style="width:${info.procent}%"></div></div>
-      <div class="lvl-label">Niveau ${info.niveau} · nog ${100-info.inNiveau} XP tot niveau ${info.niveau+1}</div>
+      <div class="lvl-label">Niveau ${info.niveau} · nog ${info.nodigVoorNiveau-info.inNiveau} XP tot niveau ${info.niveau+1}</div>
     </div>` : ''}
   </div>`;
 }
@@ -1264,6 +1286,7 @@ function renderOefening(){
   return `
   <div class="topbar">
     <button class="terugknop" onclick="if(confirm('Oefening stoppen? Je voortgang van deze sessie gaat verloren.')) gaNaar('hoofdstuk',{hId:sessie.hId})">✕ Stoppen</button>
+    ${renderGebruikersregel()}
     <div class="voortgangsdots">${dots}</div>
   </div>
   <div class="content">
