@@ -301,7 +301,7 @@
     font-size:13.5px;
   }
   .oefenvorm-rij input[type=checkbox]{ width:18px; height:18px; accent-color:var(--kaft); cursor:pointer; flex-shrink:0; }
-  .reeks-check-rij{ display:flex; gap:8px; margin-top:10px; }
+  .reeks-check-rij{ display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
   .reeks-check-pill{
     display:flex;
     align-items:center;
@@ -315,6 +315,20 @@
     cursor:pointer;
   }
   .reeks-check-pill input[type=checkbox]{ width:14px; height:14px; accent-color:var(--kaft); cursor:pointer; }
+  .reeks-cijfer-groep{
+    display:flex;
+    align-items:center;
+    gap:8px;
+    padding:5px 10px;
+    border-radius:20px;
+    border:2px solid var(--paper-line);
+    background:var(--paper);
+    font-size:12.5px;
+    font-weight:700;
+  }
+  .reeks-cijfer-groep .reeks-cijfer-label{ color:var(--tekst-zacht); }
+  .reeks-cijfer-item{ display:flex; align-items:center; gap:3px; cursor:pointer; }
+  .reeks-cijfer-item input[type=checkbox]{ width:14px; height:14px; accent-color:var(--kaft); cursor:pointer; }
   .reeks-nummer{
     width:38px;height:38px;
     border-radius:10px;
@@ -1162,7 +1176,10 @@ function renderHoofdstuk(){
         </div>
       </div>
       <div class="reeks-check-rij">
-        ${[1,2,3].map(r=>`<label class="reeks-check-pill"><input type="checkbox" ${gr[r]?'checked':''} onchange="wisselGemengdReeks(${r})">Reeks ${r}</label>`).join('')}
+        <div class="reeks-cijfer-groep">
+          <span class="reeks-cijfer-label">Reeks</span>
+          ${[1,2,3].map(r=>`<label class="reeks-cijfer-item"><input type="checkbox" ${gr[r]?'checked':''} onchange="wisselGemengdReeks(${r})">${r}</label>`).join('')}
+        </div>
         <label class="reeks-check-pill" style="gap:8px;">Aantal
           <input type="number" min="5" step="5" value="${instellingen.gemengdAantal}" style="width:52px; border:1px solid var(--paper-line); border-radius:8px; padding:2px 4px; font-weight:700;" onchange="wijzigGemengdAantal(this.value)">
         </label>
