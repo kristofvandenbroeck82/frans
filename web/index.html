@@ -489,6 +489,30 @@
   .melding.ok{ background:#E7F5EA; color:var(--succes); }
   .melding.err{ background:#FBEAEA; color:var(--rood); }
 
+  /* ---------- Sticker-popup ---------- */
+  .sticker-overlay{
+    position:fixed;
+    inset:0;
+    background:rgba(0,0,0,0.55);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    z-index:100;
+    padding:20px;
+  }
+  .sticker-popup-kaart{
+    background:var(--wit);
+    border-radius:20px;
+    padding:28px 24px;
+    text-align:center;
+    max-width:320px;
+    width:100%;
+  }
+  .sticker-popup-img{
+    width:140px;
+    height:140px;
+  }
+
   .link-onder{
     display:block;
     text-align:center;
@@ -509,13 +533,19 @@ let woordenlijst = { hoofdstukken: {} };   // { [id]: {naam, volgorde, reeksen:{
 let voortgang = {
   xpTotaal: 0,
   streak: { dagen: 0, laatsteDatum: null },
-  hoofdstukken: {} // { [id]: { reeksen: { 1:{sterren,laatsteScore}, 2:{}, 3:{} } } }
+  hoofdstukken: {}, // { [id]: { reeksen: { 1:{sterren,laatsteScore}, 2:{}, 3:{} } } }
+  stickers: { toegekend: [], niveauBeloond: 1 }
 };
+let gebruiker = { naam: null };
 let route = { naam: 'home' };
 let sessie = null; // actieve oefensessie
 let laatsteUploadMelding = null;
 let laatsteAutoImportMelding = null;
-let instellingen = { oefenvormen: { mc:true, flashcard:true, typNl:true, typFr:false }, gemengdReeksen: { 1:true, 2:true, 3:true } };
+let laatsteGebruikerMelding = null;
+let instellingen = { oefenvormen: { mc:true, flashcard:true, typNl:true, typFr:false }, gemengdReeksen: { 1:true, 2:true, 3:true }, gemengdAantal: 30 };
+let stickerCatalogus = [];       // geladen uit stickers/index.json, niet persistent
+let stickerPopupHuidige = null;  // sticker-object dat nu als popup getoond wordt
+let stickerPopupWachtrij = [];   // resterende nieuw-verdiende stickers bij niveausprong >1
 
 const KLEUREN_COVERS = ['#1F4B3F','#2F5D8A','#8A4B2F','#5C3D8A','#2F708A','#8A2F5C'];
 
@@ -525,6 +555,7 @@ const KLEUREN_COVERS = ['#1F4B3F','#2F5D8A','#8A4B2F','#5C3D8A','#2F708A','#8A2F
 const OPSLAG_SLEUTEL_WOORDEN = 'frans-flitsen:woordenlijst';
 const OPSLAG_SLEUTEL_VOORTGANG = 'frans-flitsen:voortgang';
 const OPSLAG_SLEUTEL_INSTELLINGEN = 'frans-flitsen:instellingen';
+const OPSLAG_SLEUTEL_GEBRUIKER = 'frans-flitsen:gebruiker';
 
 function laadAlles(){
   try{
@@ -534,6 +565,7 @@ function laadAlles(){
   try{
     const v = localStorage.getItem(OPSLAG_SLEUTEL_VOORTGANG);
     if(v) voortgang = JSON.parse(v);
+    voortgang.stickers = Object.assign({ toegekend: [], niveauBeloond: 1 }, voortgang.stickers);
   }catch(e){ /* nog niets opgeslagen */ }
   try{
     const s = localStorage.getItem(OPSLAG_SLEUTEL_INSTELLINGEN);
@@ -541,8 +573,14 @@ function laadAlles(){
       const parsed = JSON.parse(s);
       instellingen.oefenvormen = Object.assign({}, instellingen.oefenvormen, parsed.oefenvormen);
       instellingen.gemengdReeksen = Object.assign({}, instellingen.gemengdReeksen, parsed.gemengdReeksen);
+      if(parsed.gemengdAantal) instellingen.gemengdAantal = parsed.gemengdAantal;
     }
   }catch(e){ /* nog niets opgeslagen */ }
+  try{
+    const g = localStorage.getItem(OPSLAG_SLEUTEL_GEBRUIKER);
+    if(g) gebruiker = JSON.parse(g);
+  }catch(e){ /* nog niets opgeslagen */ }
+  if(!gebruiker.naam) route = { naam: 'welkom' };
   render();
 }
 function bewaarWoordenlijst(){
@@ -563,6 +601,10 @@ function bewaarInstellingen(){
   try{ localStorage.setItem(OPSLAG_SLEUTEL_INSTELLINGEN, JSON.stringify(instellingen)); }
   catch(e){ console.error('Opslaan instellingen mislukt', e); }
 }
+function bewaarGebruiker(){
+  try{ localStorage.setItem(OPSLAG_SLEUTEL_GEBRUIKER, JSON.stringify(gebruiker)); }
+  catch(e){ console.error('Opslaan gebruiker mislukt', e); }
+}
 function wisselOefenvorm(sleutel){
   instellingen.oefenvormen[sleutel] = !instellingen.oefenvormen[sleutel];
   bewaarInstellingen();
@@ -571,6 +613,29 @@ function wisselOefenvorm(sleutel){
 function wisselGemengdReeks(r){
   instellingen.gemengdReeksen[r] = !instellingen.gemengdReeksen[r];
   bewaarInstellingen();
+  render();
+}
+function wijzigGemengdAantal(waarde){
+  const n = parseInt(waarde, 10);
+  instellingen.gemengdAantal = Number.isFinite(n) ? Math.max(5, n) : 30;
+  bewaarInstellingen();
+  render();
+}
+function startMetNaam(){
+  const input = document.getElementById('welkom-naam-veld');
+  const naam = input ? input.value.trim() : '';
+  if(!naam) return;
+  gebruiker.naam = naam;
+  bewaarGebruiker();
+  gaNaar('home');
+}
+function wijzigNaam(){
+  const input = document.getElementById('gebruiker-naam-veld');
+  const naam = input ? input.value.trim() : '';
+  if(!naam) return;
+  gebruiker.naam = naam;
+  bewaarGebruiker();
+  laatsteGebruikerMelding = { ok:true, bericht:'Naam opgeslagen.' };
   render();
 }
 
@@ -733,6 +798,15 @@ async function autoImporteerWoordenlijsten(){
   }catch(e){ /* geen internet, geen index.json of ongeldige data: stil negeren */ }
 }
 
+async function laadStickerCatalogus(){
+  try{
+    const res = await fetch('stickers/index.json');
+    if(!res.ok) return;
+    const lijst = await res.json();
+    if(Array.isArray(lijst)) stickerCatalogus = lijst;
+  }catch(e){ /* geen internet, geen index.json of ongeldige data: stil negeren */ }
+}
+
 /* ====================== NAVIGATIE ====================== */
 function gaNaar(naam, data){
   route = Object.assign({ naam }, data||{});
@@ -769,7 +843,7 @@ function startSessie(hId, reeksNr){
   [1,2,3].forEach(r=> hoofdstuk.reeksen[r].forEach(w=>pool.push(w)) );
   const gemengdPool = [];
   [1,2,3].forEach(r=> { if(instellingen.gemengdReeksen[r]) hoofdstuk.reeksen[r].forEach(w=>gemengdPool.push(w)); });
-  const woorden = reeksNr==='gemengd' ? schud(gemengdPool).slice(0,30) : hoofdstuk.reeksen[reeksNr];
+  const woorden = reeksNr==='gemengd' ? schud(gemengdPool).slice(0,instellingen.gemengdAantal) : hoofdstuk.reeksen[reeksNr];
 
   const vragen = bouwVragen(woorden, pool);
   if(!vragen) return;
@@ -867,6 +941,23 @@ async function eindeSessie(){
 
   voortgang.xpTotaal += sessie.xpVerdiend;
   werkStreakBij();
+
+  const niveauNa = niveauInfo().niveau;
+  const nieuweStickers = [];
+  while(voortgang.stickers.niveauBeloond < niveauNa){
+    if(stickerCatalogus.length===0) break; // nog niet geladen: volgende keer opnieuw proberen
+    const kandidaten = stickerCatalogus.filter(s=>!voortgang.stickers.toegekend.includes(s.id));
+    voortgang.stickers.niveauBeloond++;
+    if(kandidaten.length===0) continue; // alle stickers al uitgedeeld, niets te geven
+    const sticker = kandidaten[Math.floor(Math.random()*kandidaten.length)];
+    voortgang.stickers.toegekend.push(sticker.id);
+    nieuweStickers.push(sticker);
+  }
+  if(nieuweStickers.length){
+    stickerPopupHuidige = nieuweStickers[0];
+    stickerPopupWachtrij = nieuweStickers.slice(1);
+  }
+
   await bewaarVoortgang();
 
   gaNaar('resultaat', { sterren, pct: Math.round(pct*100), xp: sessie.xpVerdiend });
@@ -886,7 +977,10 @@ function renderTopbar(titel, terugActie){
         <span style="font-size:22px;">✏️</span>
         <h1>${titel}</h1>
       </div>
-      ${route.naam==='home' ? `<button class="icon-btn" onclick="gaNaar('upload')">⚙️</button>` : ''}
+      ${route.naam==='home' ? `<div style="display:flex;gap:8px;">
+        <button class="icon-btn" onclick="gaNaar('gebruiker')">👤</button>
+        <button class="icon-btn" onclick="gaNaar('upload')">⚙️</button>
+      </div>` : ''}
     </div>
     ${route.naam==='home' ? `
     <div class="stats">
@@ -897,6 +991,54 @@ function renderTopbar(titel, terugActie){
       <div class="lvl-bar-track"><div class="lvl-bar-fill" style="width:${info.procent}%"></div></div>
       <div class="lvl-label">Niveau ${info.niveau} · nog ${100-info.inNiveau} XP tot niveau ${info.niveau+1}</div>
     </div>` : ''}
+  </div>`;
+}
+
+/* ---------- WELKOM ---------- */
+function renderWelkom(){
+  return `
+  <div class="content" style="padding-top:60px;">
+    <div style="text-align:center; margin-bottom:24px;">
+      <div style="font-size:44px;">✏️</div>
+      <h1 style="font-size:24px; margin-top:10px;">Welkom bij Franse Flitsen!</h1>
+      <div style="color:var(--tekst-zacht); font-weight:600; margin-top:6px;">Hoe mogen we je noemen?</div>
+    </div>
+    <input id="welkom-naam-veld" class="typ-invoer" placeholder="Jouw naam" autocomplete="off" onkeydown="if(event.key==='Enter') startMetNaam()">
+    <button class="btn btn-primary btn-wide" style="margin-top:14px;" onclick="startMetNaam()">Start</button>
+  </div>`;
+}
+
+/* ---------- GEBRUIKER ---------- */
+function renderGebruiker(){
+  let meldingHtml = '';
+  if(laatsteGebruikerMelding){
+    meldingHtml = `<div class="melding ${laatsteGebruikerMelding.ok?'ok':'err'}">${laatsteGebruikerMelding.ok?'✅':'⚠️'} ${laatsteGebruikerMelding.bericht}</div>`;
+    laatsteGebruikerMelding = null;
+  }
+  const behaald = voortgang.stickers.toegekend;
+  const stickersHtml = stickerCatalogus.length===0
+    ? `<div class="empty-state"><p>Nog geen stickers geladen.</p></div>`
+    : `<div class="schrift-grid">${stickerCatalogus.map(s=>{
+        const gewonnen = behaald.includes(s.id);
+        return gewonnen
+          ? `<div style="background:var(--wit); border:2px solid var(--paper-line); border-radius:14px; padding:14px; text-align:center;">
+               <img src="stickers/${s.bestand}" alt="${s.naam}" style="width:64px; height:64px;">
+               <div style="font-weight:700; font-size:13px; margin-top:6px;">${s.naam}</div>
+             </div>`
+          : `<div style="background:var(--paper); border:2px dashed var(--paper-line); border-radius:14px; padding:14px; text-align:center; color:var(--tekst-zacht);">
+               <div style="font-size:34px;">🔒</div>
+               <div style="font-weight:700; font-size:13px; margin-top:6px;">???</div>
+             </div>`;
+      }).join('')}</div>`;
+  return `
+  ${renderTopbar('Mijn account', "gaNaar('home')")}
+  <div class="content">
+    <div class="section-title">Naam</div>
+    <input id="gebruiker-naam-veld" class="typ-invoer" value="${(gebruiker.naam||'').replace(/"/g,'&quot;')}" autocomplete="off" onkeydown="if(event.key==='Enter') wijzigNaam()">
+    <button class="btn btn-blauw btn-wide" style="margin-top:12px;" onclick="wijzigNaam()">Opslaan</button>
+    ${meldingHtml}
+    <div class="section-title">Mijn stickers (${behaald.length} / ${stickerCatalogus.length})</div>
+    ${stickersHtml}
   </div>`;
 }
 
@@ -989,7 +1131,7 @@ function renderHoofdstuk(){
           <div class="reeks-nummer">🔀</div>
           <div>
             <div class="reeks-naam">Gemengde reeks</div>
-            <div class="reeks-sub">${Math.min(30,totaalWoordenGemengd)} woorden uit gekozen reeksen${vrGemengd.laatsteScore?` · laatste score ${vrGemengd.laatsteScore}%`:''}</div>
+            <div class="reeks-sub">${Math.min(instellingen.gemengdAantal,totaalWoordenGemengd)} woorden uit gekozen reeksen${vrGemengd.laatsteScore?` · laatste score ${vrGemengd.laatsteScore}%`:''}</div>
           </div>
         </div>
         <div style="display:flex; align-items:center; gap:10px;">
@@ -999,6 +1141,9 @@ function renderHoofdstuk(){
       </div>
       <div class="reeks-check-rij">
         ${[1,2,3].map(r=>`<label class="reeks-check-pill"><input type="checkbox" ${gr[r]?'checked':''} onchange="wisselGemengdReeks(${r})">Reeks ${r}</label>`).join('')}
+        <label class="reeks-check-pill" style="gap:8px;">Aantal
+          <input type="number" min="5" step="5" value="${instellingen.gemengdAantal}" style="width:52px; border:1px solid var(--paper-line); border-radius:8px; padding:2px 4px; font-weight:700;" onchange="wijzigGemengdAantal(this.value)">
+        </label>
       </div>
       ${!gemengdReeksenActief ? `<div class="melding err">⚠️ Kies minstens één reeks voor de gemengde oefening.</div>` : ''}
     </div>`;
@@ -1155,16 +1300,37 @@ function renderResultaat(){
   </div>`;
 }
 
+/* ---------- STICKER-POPUP ---------- */
+function renderStickerPopup(){
+  const s = stickerPopupHuidige;
+  return `
+  <div class="sticker-overlay">
+    <div class="sticker-popup-kaart">
+      <div class="section-title" style="justify-content:center;">Nieuwe sticker! 🎉</div>
+      <img src="stickers/${s.bestand}" alt="${s.naam}" class="sticker-popup-img">
+      <div style="font-family:'Baloo 2', sans-serif; font-weight:700; font-size:18px; margin:10px 0 16px;">${s.naam}</div>
+      <button class="btn btn-goud btn-wide" onclick="volgendeStickerPopup()">Gaaf!</button>
+    </div>
+  </div>`;
+}
+function volgendeStickerPopup(){
+  stickerPopupHuidige = stickerPopupWachtrij.shift() || null;
+  render();
+}
+
 /* ====================== RENDER ROOT ====================== */
 function render(){
   const app = document.getElementById('app');
   let html = '';
-  if(route.naam==='home') html = renderHome();
+  if(route.naam==='welkom') html = renderWelkom();
+  else if(route.naam==='home') html = renderHome();
+  else if(route.naam==='gebruiker') html = renderGebruiker();
   else if(route.naam==='hoofdstuk') html = renderHoofdstuk();
   else if(route.naam==='upload') html = renderUpload();
   else if(route.naam==='oefening') html = renderOefening();
   else if(route.naam==='resultaat') html = renderResultaat();
   else html = renderHome();
+  if(stickerPopupHuidige) html += renderStickerPopup();
   app.innerHTML = html;
 
   if(route.naam==='oefening'){
@@ -1181,6 +1347,7 @@ function render(){
 
 laadAlles();
 autoImporteerWoordenlijsten();
+laadStickerCatalogus();
 
 if('serviceWorker' in navigator){
   window.addEventListener('load', ()=>{

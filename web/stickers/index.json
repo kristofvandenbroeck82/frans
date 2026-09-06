@@ -1,0 +1,18 @@
+[
+  { "id": "eiffeltoren", "bestand": "eiffeltoren.svg", "naam": "Eiffeltoren" },
+  { "id": "croissant", "bestand": "croissant.svg", "naam": "Croissant" },
+  { "id": "baguette", "bestand": "baguette.svg", "naam": "Baguette" },
+  { "id": "kaas", "bestand": "kaas.svg", "naam": "Kaas" },
+  { "id": "baret", "bestand": "baret.svg", "naam": "Baret" },
+  { "id": "haan", "bestand": "haan.svg", "naam": "Haan" },
+  { "id": "kikker", "bestand": "kikker.svg", "naam": "Kikker" },
+  { "id": "vlag", "bestand": "vlag.svg", "naam": "Franse vlag" },
+  { "id": "druiventros", "bestand": "druiventros.svg", "naam": "Druiventros" },
+  { "id": "slak", "bestand": "slak.svg", "naam": "Slak" },
+  { "id": "bloem", "bestand": "bloem.svg", "naam": "Bloem" },
+  { "id": "schilderspalet", "bestand": "schilderspalet.svg", "naam": "Schilderspalet" },
+  { "id": "notitieboekje", "bestand": "notitieboekje.svg", "naam": "Notitieboekje" },
+  { "id": "ster", "bestand": "ster.svg", "naam": "Ster" },
+  { "id": "medaille", "bestand": "medaille.svg", "naam": "Medaille" },
+  { "id": "gebakje", "bestand": "gebakje.svg", "naam": "Gebakje" }
+]
