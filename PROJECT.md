@@ -6,7 +6,7 @@ Progressive Web App om Franse woordjes te oefenen, gericht op het niveau van het
 
 - Elk **hoofdstuk** ("schrift") bevat Frans/Nederlandse woordparen, onderverdeeld in **3 reeksen**.
 - De gebruiker importeert woordenlijsten zelf via een CSV-bestand, of ze worden automatisch ingelezen uit de `woordenlijsten/`-folder bij het opstarten — geen backend nodig.
-- Oefenvormen per sessie, willekeurig gemixt uit de types die de gebruiker heeft aangevinkt: meerkeuze, typen (Nederlands en/of Frans apart instelbaar), flashcards.
+- Oefenvormen per sessie, willekeurig gemixt uit de types die de gebruiker heeft aangevinkt: meerkeuze, typen (Nederlands en/of Frans apart instelbaar), flashcards. Daarnaast is de vertaalrichting instelbaar (FR → NL en/of NL → FR, standaard beide aan).
 - **Gemengde reeks**: naast reeks 1/2/3 apart oefenen, kan je ook een sessie starten met een zelf instelbaar aantal (standaard 30) willekeurige woorden uit zelf gekozen reeksen van een hoofdstuk door elkaar.
 - **Foute woorden herhalen**: na elke sessie kan je meteen enkel de fout beantwoorde woorden opnieuw oefenen, zonder de rest.
 - Antwoorden bij de typ-oefening worden flexibel vergeleken: hoofdletters, accenten, leestekens en spaties spelen geen rol (bv. "ecole" telt als goed voor "école"); echte tikfouten (verkeerde/ontbrekende letters) blijven wel fout.
@@ -62,7 +62,7 @@ Alles — HTML, CSS, JS — zit in dit ene bestand. Geen modules, geen framework
 **Globale state** (module-scope `let`-variabelen, bovenaan het script):
 - `woordenlijst` — alle hoofdstukken/reeksen/woorden. Persistent (`frans-flitsen:woordenlijst`).
 - `voortgang` — XP, dagstreak, sterren per (pseudo-)reeks, en `stickers: {toegekend, niveauBeloond}` voor het stickerbeloningsysteem. Persistent (`frans-flitsen:voortgang`).
-- `instellingen` — aangevinkte oefenvormen, gemengde-reeks-selectie en het aantal woorden voor de gemengde reeks (`gemengdAantal`, standaard 30). Persistent (`frans-flitsen:instellingen`).
+- `instellingen` — aangevinkte oefenvormen en vertaalrichtingen, gemengde-reeks-selectie en het aantal woorden voor de gemengde reeks (`gemengdAantal`, standaard 30). Persistent (`frans-flitsen:instellingen`).
 - `gebruiker` — `{ naam }` van de speler. Persistent (`frans-flitsen:gebruiker`).
 - `route` — `{ naam, ...extra }`, bepaalt welk scherm getoond wordt. **Niet persistent** (reset naar `{naam:'home'}` bij herladen, of naar `{naam:'welkom'}` zolang er nog geen `gebruiker.naam` bekend is).
 - `sessie` — de actieve/laatst-afgelopen oefensessie (`{ hId, reeksNr, vragen, index, ... }`). **Niet persistent**, enkel in-memory tijdens/na een oefensessie.
@@ -79,7 +79,7 @@ Alles — HTML, CSS, JS — zit in dit ene bestand. Geen modules, geen framework
 | Categorie | Functies |
 |---|---|
 | Opslag | `laadAlles`, `bewaarWoordenlijst`, `bewaarVoortgang`, `bewaarInstellingen`, `bewaarGebruiker`, `wisWoordenlijst` |
-| Instellingen-toggles | `wisselOefenvorm`, `wisselGemengdReeks`, `wijzigGemengdAantal` |
+| Instellingen-toggles | `wisselOefenvorm`, `wisselRichting`, `wisselGemengdReeks`, `wijzigGemengdAantal` |
 | Gebruiker | `startMetNaam` (eerste keer, welkomstscherm), `wijzigNaam` (nadien, gebruikerspagina) |
 | Helpers | `slug`, `schud` (Fisher-Yates shuffle), `normaliseer` (case/accent/leesteken/spatie-ongevoelig maken) |
 | Voortgang-lookups | `hoofdstukLijst`, `voortgangHoofdstuk`, `voortgangReeks`, `xpVoorNiveau`, `niveauInfo`, `vandaagStr`, `werkStreakBij` |
@@ -150,9 +150,11 @@ Vier sleutels:
   `stickers.toegekend` is de lijst sticker-id's die de speler al gewonnen heeft (bron van waarheid om dubbele toekenning te vermijden); `niveauBeloond` is het hoogste niveau waarvoor al een toekenningspoging is gebeurd (start op 1). Zie "Stickerbeloningsysteem" hieronder.
 - `frans-flitsen:instellingen` →
   ```
-  { oefenvormen: { mc: boolean, flashcard: boolean, typNl: boolean, typFr: boolean }, gemengdReeksen: { 1: boolean, 2: boolean, 3: boolean }, gemengdAantal: number }
+  { oefenvormen: { mc: boolean, flashcard: boolean, typNl: boolean, typFr: boolean }, richtingen: { frNl: boolean, nlFr: boolean }, gemengdReeksen: { 1: boolean, 2: boolean, 3: boolean }, gemengdAantal: number }
   ```
   `oefenvormen` bepaalt welke oefenvormen meegenomen worden bij het opbouwen van een sessie (`startSessie()`); instelbaar via het blok "Oefenvormen" boven "Kies een reeks". Standaard staan meerkeuze, flashcards en typen (Nederlands) aan, typen (Frans) uit.
+
+  `richtingen` bepaalt in welke vertaalrichting(en) gevraagd wordt (FR → NL = `frNl`, NL → FR = `nlFr`); instelbaar via de twee vakjes onder de oefenvormen, standaard allebei aan. Typen (Nederlands) bestaat enkel in FR → NL en typen (Frans) enkel in NL → FR, dus die vallen weg als hun richting uit staat. Blijft er geen enkele combinatie over, dan verschijnt er een melding en verdwijnen de Start-knoppen.
 
   `gemengdReeksen` bepaalt welke reeksen (1/2/3) meetellen voor de "Gemengde reeks"-optie; instelbaar via de reeks-vinkjes op datzelfde blok. Standaard staan alle 3 reeksen aan. `gemengdAantal` bepaalt hoeveel willekeurige woorden daaruit getrokken worden (standaard 30), instelbaar via een getalveld naast diezelfde vinkjes.
 - `frans-flitsen:gebruiker` →
@@ -186,7 +188,7 @@ Sticker-afbeeldingen staan als losse bestanden in `web/stickers/` (huidige set: 
 ### Sessie opbouwen (`startSessie`, `startFoutenSessie`, `bouwVragen`)
 
 - `startSessie(hId, reeksNr)` bepaalt eerst de woordenbron: reeks 1/2/3 rechtstreeks, of bij `reeksNr==='gemengd'` een shuffle van max. `instellingen.gemengdAantal` (standaard 30) woorden uit de reeksen die aangevinkt staan in `instellingen.gemengdReeksen`.
-- `bouwVragen(woorden, pool)` (gedeelde helper) bouwt per woord een vraag: het oefenvorm-type (`mc`/`flashcard`/`typ`) en de richting (Frans→Nederlands of Nederlands→Frans) worden willekeurig gekozen uit een pool die is opgebouwd volgens de aangevinkte `instellingen.oefenvormen` (typen NL/FR forceert een vaste richting, meerkeuze/flashcards blijven willekeurig). `pool` (alle woorden van het hoofdstuk) dient enkel om foute meerkeuze-opties te genereren.
+- `bouwVragen(woorden, pool)` (gedeelde helper) bouwt per woord een vraag: het oefenvorm-type (`mc`/`flashcard`/`typ`) en de richting (Frans→Nederlands of Nederlands→Frans) worden samen willekeurig gekozen uit `bouwTypePool()`, een lijst van de toegelaten oefenvormen, elk met hun toegelaten richtingen (eerst wordt een oefenvorm gekozen, dan een richting, zodat de verhouding tussen de oefenvormen niet verandert) volgens `instellingen.oefenvormen` en `instellingen.richtingen` (meerkeuze/flashcards in elke aangevinkte richting, typen NL enkel in FR → NL, typen FR enkel in NL → FR). Diezelfde `bouwTypePool()` bepaalt in `renderHoofdstuk()` of er gestart mag worden. `pool` (alle woorden van het hoofdstuk) dient enkel om foute meerkeuze-opties te genereren.
 - `startFoutenSessie()` leest de zonet afgelopen sessie (`sessie.vragen.filter(v=>v.status==='fout')`) en start via dezelfde `bouwVragen()` een nieuwe sessie met enkel die woorden, onder de pseudo-reeks `'herhaling'`.
 
 ## Hosting-opties (getest/besproken)

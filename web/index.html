@@ -563,7 +563,7 @@ let sessie = null; // actieve oefensessie
 let laatsteUploadMelding = null;
 let laatsteAutoImportMelding = null;
 let laatsteGebruikerMelding = null;
-let instellingen = { oefenvormen: { mc:true, flashcard:true, typNl:true, typFr:false }, gemengdReeksen: { 1:true, 2:true, 3:true }, gemengdAantal: 30 };
+let instellingen = { oefenvormen: { mc:true, flashcard:true, typNl:true, typFr:false }, richtingen: { frNl:true, nlFr:true }, gemengdReeksen: { 1:true, 2:true, 3:true }, gemengdAantal: 30 };
 let stickerCatalogus = [];       // geladen uit stickers/index.json, niet persistent
 let stickerPopupHuidige = null;  // sticker-object dat nu als popup getoond wordt
 let stickerPopupWachtrij = [];   // resterende nieuw-verdiende stickers bij niveausprong >1
@@ -593,6 +593,7 @@ function laadAlles(){
     if(s){
       const parsed = JSON.parse(s);
       instellingen.oefenvormen = Object.assign({}, instellingen.oefenvormen, parsed.oefenvormen);
+      instellingen.richtingen = Object.assign({}, instellingen.richtingen, parsed.richtingen);
       instellingen.gemengdReeksen = Object.assign({}, instellingen.gemengdReeksen, parsed.gemengdReeksen);
       if(parsed.gemengdAantal) instellingen.gemengdAantal = parsed.gemengdAantal;
     }
@@ -628,6 +629,11 @@ function bewaarGebruiker(){
 }
 function wisselOefenvorm(sleutel){
   instellingen.oefenvormen[sleutel] = !instellingen.oefenvormen[sleutel];
+  bewaarInstellingen();
+  render();
+}
+function wisselRichting(sleutel){
+  instellingen.richtingen[sleutel] = !instellingen.richtingen[sleutel];
   bewaarInstellingen();
   render();
 }
@@ -843,18 +849,28 @@ function gaNaar(naam, data){
 }
 
 /* ====================== OEFENSESSIE ====================== */
-function bouwVragen(woorden, pool){
+function bouwTypePool(){
+  const ov = instellingen.oefenvormen, ri = instellingen.richtingen;
+  const richtingen = [];
+  if(ri.frNl) richtingen.push('fr-nl');
+  if(ri.nlFr) richtingen.push('nl-fr');
   const typePool = [];
-  if(instellingen.oefenvormen.mc) typePool.push({type:'mc', richtingVast:null});
-  if(instellingen.oefenvormen.flashcard) typePool.push({type:'flashcard', richtingVast:null});
-  if(instellingen.oefenvormen.typNl) typePool.push({type:'typ', richtingVast:'fr-nl'});
-  if(instellingen.oefenvormen.typFr) typePool.push({type:'typ', richtingVast:'nl-fr'});
+  if(richtingen.length){
+    if(ov.mc) typePool.push({type:'mc', richtingen});
+    if(ov.flashcard) typePool.push({type:'flashcard', richtingen});
+  }
+  if(ov.typNl && ri.frNl) typePool.push({type:'typ', richtingen:['fr-nl']});
+  if(ov.typFr && ri.nlFr) typePool.push({type:'typ', richtingen:['nl-fr']});
+  return typePool;
+}
+function bouwVragen(woorden, pool){
+  const typePool = bouwTypePool();
   if(typePool.length===0) return null;
 
   return schud(woorden).map(w=>{
     const gekozen = typePool[Math.floor(Math.random()*typePool.length)];
     const type = gekozen.type;
-    const richting = gekozen.richtingVast || (Math.random()<0.5 ? 'fr-nl' : 'nl-fr');
+    const richting = gekozen.richtingen[Math.floor(Math.random()*gekozen.richtingen.length)];
     let opties = null;
     if(type==='mc'){
       const correct = richting==='fr-nl' ? w.nl : w.fr;
@@ -1124,7 +1140,11 @@ function renderHoofdstuk(){
   const h = woordenlijst.hoofdstukken[route.hId];
   if(!h) return renderHome();
   const ov = instellingen.oefenvormen;
-  const oefenvormenActief = Object.values(ov).some(Boolean);
+  const ri = instellingen.richtingen;
+  const oefenvormenActief = bouwTypePool().length>0;
+  const oefenvormMelding = !Object.values(ov).some(Boolean) ? 'Kies minstens één oefenvorm om te kunnen starten.'
+    : !ri.frNl && !ri.nlFr ? 'Kies minstens één richting om te kunnen starten.'
+    : 'Typen (Nederlands) hoort bij FR → NL en Typen (Frans) bij NL → FR. Kies een oefenvorm die bij de gekozen richting past.';
   const oefenvormenHtml = `
     <div class="section-title">Oefenvormen</div>
     <div class="oefenvorm-grid">
@@ -1133,7 +1153,11 @@ function renderHoofdstuk(){
       <label class="oefenvorm-rij"><input type="checkbox" ${ov.typNl?'checked':''} onchange="wisselOefenvorm('typNl')"><span>Typen (Nederlands)</span></label>
       <label class="oefenvorm-rij"><input type="checkbox" ${ov.typFr?'checked':''} onchange="wisselOefenvorm('typFr')"><span>Typen (Frans)</span></label>
     </div>
-    ${!oefenvormenActief ? `<div class="melding err">⚠️ Kies minstens één oefenvorm om te kunnen starten.</div>` : ''}
+    <div class="oefenvorm-grid" style="margin-top:8px;">
+      <label class="oefenvorm-rij"><input type="checkbox" ${ri.frNl?'checked':''} onchange="wisselRichting('frNl')"><span>FR → NL</span></label>
+      <label class="oefenvorm-rij"><input type="checkbox" ${ri.nlFr?'checked':''} onchange="wisselRichting('nlFr')"><span>NL → FR</span></label>
+    </div>
+    ${!oefenvormenActief ? `<div class="melding err">⚠️ ${oefenvormMelding}</div>` : ''}
   `;
   const rijen = [1,2,3].map(r=>{
     const woorden = h.reeksen[r];
