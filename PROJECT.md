@@ -124,7 +124,7 @@ Bestanden in `web/woordenlijsten/` worden bij elke opstart automatisch ingelezen
 
 Om een nieuwe woordenlijst automatisch te laten inladen: zet het CSV-bestand in `web/woordenlijsten/` en voeg de bestandsnaam toe aan `index.json`. Elk bestand wordt via dezelfde `verwerkCsv()`-logica en dedup verwerkt als een manuele upload.
 
-Huidige inhoud van `web/woordenlijsten/index.json`: `["5_A.csv","5_Opdrachten.csv"]`. Beide bestanden gebruiken hoofdstuk "A"; `5_Opdrachten.csv` labelt al zijn rijen (klasinstructies zoals "Voeg toe.", "Kies.", "Kleur.") als reeks 1, waardoor die woorden samen met de echte reeks-1-woordenschat uit `5_A.csv` in dezelfde reeks terechtkomen. Dit is nog niet expliciet bevestigd als gewenst — bij twijfel navragen of de opdracht-werkwoorden liever in een eigen reeks/hoofdstuk moeten staan.
+Huidige inhoud van `web/woordenlijsten/index.json`: `["5_A.csv","5_B.csv","5_Opdrachten.csv"]`. `5_A.csv` en `5_B.csv` zijn schrift A en B; bij B komen de reeksen overeen met de modules op de kaartjes (M4 = reeks 1, M5 = reeks 2, M6 = reeks 3). `5_Opdrachten.csv` bevat klasinstructies (zoals "Voeg toe.", "Kies.") in een eigen hoofdstuk "Opdrachten", reeks 1.
 
 ### Cache wissen
 
