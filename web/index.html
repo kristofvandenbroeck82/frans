@@ -948,6 +948,7 @@ function flashcardOordeel(wistHet){
   const v = huidigeVraag();
   if(v.status) return;
   verwerkAntwoord(wistHet);
+  volgendeVraag();
 }
 function verwerkAntwoord(isCorrect){
   const v = huidigeVraag();
